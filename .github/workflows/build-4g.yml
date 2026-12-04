@@ -1,0 +1,55 @@
+name: Build Luckfox Pico Zero with 4G Modem Support
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Maximize Build Space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          df -h
+
+      - name: Install Build Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y repo git ssh make gcc libssl-dev liblz4-tool expect expect-dev g++ patchelf chrpath gawk texinfo chrpath diffstat binfmt-support qemu-user-static live-build bison flex fakeroot cmake gcc-multilib g++-multilib unzip device-tree-compiler ncurses-dev libgucharmap-2-90-dev bzip2 expat gpgv2 cpp-aarch64-linux-gnu libgmp-dev libmpc-dev bc python-is-python3 python2
+
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Enable 4G USB Modem Drivers in Kernel Config
+        run: |
+          DEFCONFIG=$(find sysdrv/source/kernel/arch/arm/configs -name "*luckfox_pico*defconfig" | head -n 1)
+          echo "Target defconfig: $DEFCONFIG"
+          cat << 'EOF' >> "$DEFCONFIG"
+          CONFIG_USB_SERIAL=y
+          CONFIG_USB_SERIAL_WWAN=y
+          CONFIG_USB_SERIAL_OPTION=y
+          CONFIG_USB_NET_DRIVERS=y
+          CONFIG_USB_USBNET=y
+          CONFIG_USB_NET_CDCETHER=y
+          CONFIG_USB_NET_RNDIS_HOST=y
+          CONFIG_USB_NET_QMI_WWAN=y
+          CONFIG_PPP=y
+          CONFIG_PPP_ASYNC=y
+          CONFIG_PPP_SYNC_TTY=y
+          EOF
+
+      - name: Configure and Build Luckfox Pico Zero Image
+        run: |
+          chmod +x build.sh
+          BOARD_CFG=$(find project/cfg/BoardConfig_IPC -name "*Luckfox_Pico_Zero*Buildroot*.mk" | head -n 1)
+          echo "Selected BoardConfig: $BOARD_CFG"
+          ./build.sh lunch "$BOARD_CFG" || echo "Luckfox_Pico_Zero" | ./build.sh lunch
+          ./build.sh all
+
+      - name: Upload Compiled Firmware Image
+        uses: actions/upload-artifact@v4
+        with:
+          name: luckfox-pico-zero-4g-image
+          path: output/image/

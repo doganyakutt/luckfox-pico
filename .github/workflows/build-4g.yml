@@ -19,8 +19,6 @@ jobs:
 
       - name: Checkout Repository
         uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
       - name: Enable 4G USB Modem Drivers in Kernel Config
         run: |

@@ -29,7 +29,8 @@ jobs:
         run: |
           chmod +x build.sh
           printf "8\n0\n0\n" | ./build.sh lunch
-          DEFCONFIG=$(find sysdrv/source/kernel/arch/arm/configs -name "*luckfox_pico*defconfig" | head -n 1)
+          KERNEL_CFG=$(grep "LF_KERNEL_CFG=" project/cfg/BoardConfig_IPC/BoardConfig-EMMC-Buildroot-RV1106_Luckfox_Pico_Zero-IPC.mk | cut -d'=' -f2 | tr -d '"' | tr -d ' ')
+          DEFCONFIG=$(find sysdrv -name "$KERNEL_CFG" | head -n 1)
           echo "Target defconfig: $DEFCONFIG"
           cat << 'EOF' >> "$DEFCONFIG"
           CONFIG_USB_SERIAL=y

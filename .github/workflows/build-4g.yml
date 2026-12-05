@@ -1,4 +1,4 @@
-name: Build Luckfox Pico Zero Kernel with 4G Drivers
+name: Build Full Luckfox Pico Zero Image with 4G Support
 
 on:
   workflow_dispatch:
@@ -7,15 +7,25 @@ jobs:
   build:
     runs-on: ubuntu-22.04
     steps:
+      - name: Maximize Build Space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          df -h
+
       - name: Install Build Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y git ssh make gcc libssl-dev liblz4-tool g++ patchelf chrpath gawk texinfo diffstat bison flex fakeroot cmake device-tree-compiler libncurses-dev bzip2 expat cpp-aarch64-linux-gnu libgmp-dev libmpc-dev bc python-is-python3 cpio rsync curl file
+          sudo apt-get install -y repo git ssh make gcc libssl-dev liblz4-tool expect expect-dev g++ patchelf chrpath gawk texinfo diffstat binfmt-support qemu-user-static live-build bison flex fakeroot cmake gcc-multilib g++-multilib unzip device-tree-compiler libncurses-dev bzip2 expat gpgv2 cpp-aarch64-linux-gnu libgmp-dev libmpc-dev bc python-is-python3 cpio rsync curl file
 
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Build 4G Enabled Kernel Only
+      - name: Initialize Submodules Safely
+        run: |
+          git submodule sync
+          git submodule update --init --recursive || true
+
+      - name: Configure 4G Drivers and Disable Broken dbus-glib
         run: |
           chmod +x build.sh
           printf "8\n0\n0\n" | ./build.sh lunch
@@ -34,13 +44,11 @@ jobs:
           CONFIG_PPP_ASYNC=y
           CONFIG_PPP_SYNC_TTY=y
           EOF
-          ./build.sh kernel
-          mkdir -p output/image
-          cp sysdrv/out/bin/boot.img output/image/ 2>/dev/null || find sysdrv -name "boot.img" -exec cp {} output/image/ \;
-          ls -lh output/image/
+          find sysdrv/source/buildroot -name "*luckfox*defconfig" -exec sh -c 'echo "BR2_PACKAGE_DBUS_GLIB=n" >> "$1"' _ {} \;
+          ./build.sh all
 
-      - name: Upload Compiled 4G Boot Image
+      - name: Upload Full Compiled 4G Image
         uses: actions/upload-artifact@v4
         with:
-          name: luckfox-pico-zero-4g-boot
-          path: output/image/boot.img
+          name: luckfox-pico-zero-full-4g-image
+          path: output/image/

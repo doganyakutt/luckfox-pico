@@ -28,7 +28,7 @@ jobs:
       - name: Enable 4G USB Modem Drivers and Build Image
         run: |
           chmod +x build.sh
-          printf "8\n2\n0\n" | ./build.sh lunch
+          printf "8\n0\n0\n" | ./build.sh lunch
           DEFCONFIG=$(find sysdrv/source/kernel/arch/arm/configs -name "*luckfox_pico*defconfig" | head -n 1)
           echo "Target defconfig: $DEFCONFIG"
           cat << 'EOF' >> "$DEFCONFIG"

@@ -15,7 +15,7 @@ jobs:
       - name: Install Build Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y repo git ssh make gcc libssl-dev liblz4-tool expect expect-dev g++ patchelf chrpath gawk texinfo diffstat binfmt-support qemu-user-static live-build bison flex fakeroot cmake gcc-multilib g++-multilib unzip device-tree-compiler libncurses-dev bzip2 expat gpgv2 cpp-aarch64-linux-gnu libgmp-dev libmpc-dev bc python-is-python3
+          sudo apt-get install -y repo git ssh make gcc libssl-dev liblz4-tool expect expect-dev g++ patchelf chrpath gawk texinfo diffstat binfmt-support qemu-user-static live-build bison flex fakeroot cmake gcc-multilib g++-multilib unzip device-tree-compiler libncurses-dev bzip2 expat gpgv2 cpp-aarch64-linux-gnu libgmp-dev libmpc-dev bc python-is-python3 cpio rsync curl file
 
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -28,9 +28,7 @@ jobs:
       - name: Enable 4G USB Modem Drivers and Build Image
         run: |
           chmod +x build.sh
-          BOARD_CFG=$(find project/cfg/BoardConfig_IPC -name "*Luckfox_Pico_Zero*Buildroot*.mk" | head -n 1)
-          echo "Selected BoardConfig: $BOARD_CFG"
-          ./build.sh lunch "$BOARD_CFG" || echo "Luckfox_Pico_Zero" | ./build.sh lunch
+          printf "8\n2\n0\n" | ./build.sh lunch
           DEFCONFIG=$(find sysdrv/source/kernel/arch/arm/configs -name "*luckfox_pico*defconfig" | head -n 1)
           echo "Target defconfig: $DEFCONFIG"
           cat << 'EOF' >> "$DEFCONFIG"

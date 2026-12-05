@@ -29,9 +29,9 @@ jobs:
         run: |
           chmod +x build.sh
           printf "8\n0\n0\n" | ./build.sh lunch
-          KERNEL_CFG=$(grep "LF_KERNEL_CFG=" project/cfg/BoardConfig_IPC/BoardConfig-EMMC-Buildroot-RV1106_Luckfox_Pico_Zero-IPC.mk | cut -d'=' -f2 | tr -d '"' | tr -d ' ')
-          DEFCONFIG=$(find sysdrv -name "$KERNEL_CFG" | head -n 1)
-          echo "Target defconfig: $DEFCONFIG"
+          ./build.sh uboot
+          ./build.sh kernel
+          DEFCONFIG="sysdrv/source/kernel/arch/arm/configs/luckfox_rv1106_linux_defconfig"
           cat << 'EOF' >> "$DEFCONFIG"
           CONFIG_USB_SERIAL=y
           CONFIG_USB_SERIAL_WWAN=y
@@ -45,7 +45,11 @@ jobs:
           CONFIG_PPP_ASYNC=y
           CONFIG_PPP_SYNC_TTY=y
           EOF
-          ./build.sh all
+          ./build.sh kernel
+          ./build.sh rootfs
+          ./build.sh media
+          ./build.sh app
+          ./build.sh firmware
 
       - name: Upload Compiled Firmware Image
         uses: actions/upload-artifact@v4

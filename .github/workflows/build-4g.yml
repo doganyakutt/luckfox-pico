@@ -20,8 +20,17 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Enable 4G USB Modem Drivers in Kernel Config
+      - name: Initialize Submodules Safely
         run: |
+          git submodule sync
+          git submodule update --init --recursive || true
+
+      - name: Enable 4G USB Modem Drivers and Build Image
+        run: |
+          chmod +x build.sh
+          BOARD_CFG=$(find project/cfg/BoardConfig_IPC -name "*Luckfox_Pico_Zero*Buildroot*.mk" | head -n 1)
+          echo "Selected BoardConfig: $BOARD_CFG"
+          ./build.sh lunch "$BOARD_CFG" || echo "Luckfox_Pico_Zero" | ./build.sh lunch
           DEFCONFIG=$(find sysdrv/source/kernel/arch/arm/configs -name "*luckfox_pico*defconfig" | head -n 1)
           echo "Target defconfig: $DEFCONFIG"
           cat << 'EOF' >> "$DEFCONFIG"
@@ -37,13 +46,6 @@ jobs:
           CONFIG_PPP_ASYNC=y
           CONFIG_PPP_SYNC_TTY=y
           EOF
-
-      - name: Configure and Build Luckfox Pico Zero Image
-        run: |
-          chmod +x build.sh
-          BOARD_CFG=$(find project/cfg/BoardConfig_IPC -name "*Luckfox_Pico_Zero*Buildroot*.mk" | head -n 1)
-          echo "Selected BoardConfig: $BOARD_CFG"
-          ./build.sh lunch "$BOARD_CFG" || echo "Luckfox_Pico_Zero" | ./build.sh lunch
           ./build.sh all
 
       - name: Upload Compiled Firmware Image

@@ -29,14 +29,25 @@ jobs:
           printf "8\n0\n0\n" | ./build.sh lunch
           ./build.sh info
 
-      - name: Build and verify full firmware
+      - name: Build and verify kernel-only boot image
         run: |
           DTS="sysdrv/source/kernel/arch/arm/boot/dts/rv1106g-luckfox-pico-zero.dts"
           BOARD_CONFIG="project/cfg/BoardConfig_IPC/BoardConfig-EMMC-Buildroot-RV1106_Luckfox_Pico_Zero-IPC.mk"
+          KERNEL_DEFCONFIG="sysdrv/source/kernel/arch/arm/configs/luckfox_rv1106_linux_defconfig"
+          WWAN_FRAGMENT="sysdrv/source/kernel/arch/arm/configs/luckfox_rv1106-wwan-ndis-ppp.config"
+          USB_HOST_FRAGMENT="sysdrv/source/kernel/arch/arm/configs/luckfox_rv1106_usb_host_4g.config"
           WIFI_INIT="project/cfg/BoardConfig_IPC/overlay/overlay-luckfox-pico-zero-4g/etc/init.d/S99wlan0"
           WIFI_OVERLAY="project/cfg/BoardConfig_IPC/overlay/overlay-luckfox-pico-zero-4g/etc/init.d"
-          grep -Fq 'dr_mode = "otg";' "$DTS"
           grep -Fq 'luckfox_rv1106-wwan-ndis-ppp.config' "$BOARD_CONFIG"
+          grep -Fq 'luckfox_rv1106_usb_host_4g.config' "$BOARD_CONFIG"
+          grep -Fq 'CONFIG_USB_SERIAL_OPTION=y' "$WWAN_FRAGMENT"
+          grep -Fq 'CONFIG_USB_NET_RNDIS_HOST=y' "$WWAN_FRAGMENT"
+          grep -Fq 'CONFIG_USB_NET_CDCETHER=y' "$USB_HOST_FRAGMENT"
+          if grep -Eq '^CONFIG_LOCALVERSION(_AUTO)?=' "$WWAN_FRAGMENT" "$USB_HOST_FRAGMENT"; then
+            echo "4G fragments must not override the kernel local version"
+            exit 1
+          fi
+          grep -Fq 'dr_mode = "otg";' "$DTS"
           test -s project/cfg/BoardConfig_IPC/overlay/overlay-luckfox-pico-zero-4g/etc/wpa_supplicant.conf
           test ! -e "$WIFI_OVERLAY/S98_wifi_ip"
           test ! -e "$WIFI_OVERLAY/S99_4g_host"
@@ -47,7 +58,7 @@ jobs:
           grep -Fq 'wpa_supplicant -B -i wlan0 -c /etc/wpa_supplicant.conf' "$WIFI_INIT"
           grep -Fq 'udhcpc -i wlan0' "$WIFI_INIT"
 
-          ./build.sh
+          ./build.sh kernel
 
           KERNEL_CONFIG="sysdrv/source/objs_kernel/.config"
           for option in \
@@ -76,14 +87,6 @@ jobs:
           test -s "$DTB"
           test "$(fdtget -t s "$DTB" /usbdrd/usb@ffb00000 dr_mode)" = "otg"
           test -s output/image/boot.img
-          test -s output/image/oem.img
-          test -s output/image/rootfs.img
-          test -s output/image/update.img
-          test -d output/out/sysdrv_out/kernel_drv_ko
-          find output/out/sysdrv_out/kernel_drv_ko -type f -name '*.ko' -print -quit | grep -q . || {
-            echo "No kernel modules were staged for the OEM image"
-            exit 1
-          }
 
           KERNEL_SRC="$GITHUB_WORKSPACE/sysdrv/source/kernel"
           KERNEL_OUT="$GITHUB_WORKSPACE/sysdrv/source/objs_kernel"
@@ -92,47 +95,23 @@ jobs:
             exit 1
           }
           KERNEL_RELEASE="$(make -s -C "$KERNEL_SRC" O="$KERNEL_OUT" ARCH=arm kernelrelease)"
-          AIC_STAGING="output/out/sysdrv_out/kernel_drv_ko"
-          AIC_OEM="output/out/oem/usr/ko"
-          for module in aic8800_bsp.ko aic8800_fdrv.ko; do
-            staged="$AIC_STAGING/$module"
-            packaged="$AIC_OEM/$module"
-            test -s "$staged" || {
-              echo "Missing kernel-matched AIC module: $staged"
-              exit 1
-            }
-            test -s "$packaged" || {
-              echo "AIC module was not copied into OEM: $packaged"
-              exit 1
-            }
-            cmp -s "$staged" "$packaged" || {
-              echo "Packaged AIC module differs from the kernel build output: $module"
-              exit 1
-            }
-
-            vermagic="$(modinfo -F vermagic "$packaged")"
-            test -n "$vermagic" || {
-              echo "Could not read vermagic for $module"
-              exit 1
-            }
-            test "${vermagic%% *}" = "$KERNEL_RELEASE" || {
-              echo "$module vermagic '$vermagic' does not match kernel '$KERNEL_RELEASE'"
-              exit 1
-            }
-            echo "$module vermagic: $vermagic"
-          done
-
-          BSP_VERMAGIC="$(modinfo -F vermagic "$AIC_OEM/aic8800_bsp.ko")"
-          FDRV_VERMAGIC="$(modinfo -F vermagic "$AIC_OEM/aic8800_fdrv.ko")"
-          test "$BSP_VERMAGIC" = "$FDRV_VERMAGIC" || {
-            echo "AIC8800 modules have mismatched vermagic signatures"
+          test "$KERNEL_RELEASE" = "5.10.160" || {
+            echo "Kernel release '$KERNEL_RELEASE' differs from the original 250802 release 5.10.160"
             exit 1
           }
+          EXPECTED_LOCALVERSION="$(sed -n 's/^CONFIG_LOCALVERSION="\([^"]*\)"/\1/p' "$KERNEL_DEFCONFIG" | tail -n 1)"
+          LOCALVERSION="$(sed -n 's/^CONFIG_LOCALVERSION="\([^"]*\)"/\1/p' "$KERNEL_CONFIG" | tail -n 1)"
+          test "$LOCALVERSION" = "$EXPECTED_LOCALVERSION" || {
+            echo "Kernel LOCALVERSION '$LOCALVERSION' differs from defconfig '$EXPECTED_LOCALVERSION'"
+            exit 1
+          }
+          grep -Fqx '# CONFIG_LOCALVERSION_AUTO is not set' "$KERNEL_CONFIG"
+          echo "Kernel release: $KERNEL_RELEASE; LOCALVERSION unchanged from defconfig"
 
-      - name: Upload full firmware image
+      - name: Upload kernel boot image
         uses: actions/upload-artifact@v4
         with:
-          name: luckfox-pico-zero-4g-update
-          path: output/image/update.img
+          name: luckfox-pico-zero-4g-boot
+          path: output/image/boot.img
           if-no-files-found: error
           retention-days: 7

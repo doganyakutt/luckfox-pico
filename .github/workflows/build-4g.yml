@@ -85,8 +85,12 @@ jobs:
             exit 1
           }
 
-          KERNEL_SRC="sysdrv/source/kernel"
-          KERNEL_OUT="sysdrv/source/objs_kernel"
+          KERNEL_SRC="$GITHUB_WORKSPACE/sysdrv/source/kernel"
+          KERNEL_OUT="$GITHUB_WORKSPACE/sysdrv/source/objs_kernel"
+          test -s "$KERNEL_OUT/.config" || {
+            echo "Missing effective kernel configuration: $KERNEL_OUT/.config"
+            exit 1
+          }
           KERNEL_RELEASE="$(make -s -C "$KERNEL_SRC" O="$KERNEL_OUT" ARCH=arm kernelrelease)"
           AIC_STAGING="output/out/sysdrv_out/kernel_drv_ko"
           AIC_OEM="output/out/oem/usr/ko"

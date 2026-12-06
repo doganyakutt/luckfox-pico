@@ -1,0 +1,46 @@
+#!/bin/sh
+
+start_wifi() {
+	attempt=0
+	while [ ! -d /sys/class/net/wlan0 ] && [ "$attempt" -lt 60 ]; do
+		sleep 1
+		attempt=$((attempt + 1))
+	done
+
+	if [ ! -d /sys/class/net/wlan0 ]; then
+		echo "S98_wifi_ip: wlan0 did not appear"
+		return 1
+	fi
+
+	if [ ! -r /etc/wpa_supplicant.conf ]; then
+		echo "S98_wifi_ip: missing /etc/wpa_supplicant.conf"
+		return 1
+	fi
+
+	chmod 600 /etc/wpa_supplicant.conf || {
+		echo "S98_wifi_ip: failed to protect /etc/wpa_supplicant.conf"
+		return 1
+	}
+	ifconfig wlan0 192.168.1.222 netmask 255.255.255.0 up || {
+		echo "S98_wifi_ip: failed to configure wlan0 address"
+		return 1
+	}
+
+	if ! wpa_cli -i wlan0 status >/dev/null 2>&1; then
+		wpa_supplicant -B -D nl80211 -i wlan0 -c /etc/wpa_supplicant.conf || {
+			echo "S98_wifi_ip: failed to start wpa_supplicant"
+			return 1
+		}
+	fi
+}
+
+case "$1" in
+	start)
+		start_wifi &
+		;;
+	stop)
+		;;
+	*)
+		exit 1
+		;;
+esac

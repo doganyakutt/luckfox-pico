@@ -1,19 +1,27 @@
-name: Build Luckfox Pico Zero Host-Mode boot.img
+name: Build Luckfox Pico Zero 4G Firmware
 
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-22.04
+    timeout-minutes: 360
     steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
       - name: Install Build Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y git ssh make gcc libssl-dev liblz4-tool g++ patchelf chrpath gawk texinfo diffstat bison flex fakeroot cmake device-tree-compiler libncurses-dev bzip2 expat cpp-aarch64-linux-gnu libgmp-dev libmpc-dev bc python-is-python3 cpio rsync curl file
-
-      - name: Checkout Repository
-        uses: actions/checkout@v4
+          sudo apt-get install -y git ssh make gcc gcc-multilib g++ g++-multilib \
+            libssl-dev liblz4-tool libelf-dev libmpfr-dev libgmp-dev libmpc-dev \
+            patchelf chrpath gawk texinfo diffstat bison flex fakeroot cmake \
+            device-tree-compiler libncurses-dev bzip2 expat cpp-aarch64-linux-gnu \
+            bc python-is-python3 cpio rsync curl file gperf
 
       - name: Select Luckfox Pico Zero eMMC
         run: |
@@ -21,11 +29,16 @@ jobs:
           printf "8\n0\n0\n" | ./build.sh lunch
           ./build.sh info
 
-      - name: Build and verify host-mode boot image
+      - name: Build and verify full firmware
         run: |
           DTS="sysdrv/source/kernel/arch/arm/boot/dts/rv1106g-luckfox-pico-zero.dts"
           grep -Fq 'dr_mode = "host";' "$DTS"
-          ./build.sh kernel
+          test -s project/cfg/BoardConfig_IPC/overlay/overlay-luckfox-pico-zero-4g/etc/wpa_supplicant.conf
+          test -x project/cfg/BoardConfig_IPC/overlay/overlay-luckfox-pico-zero-4g/etc/init.d/S98_wifi_ip
+          test -x project/cfg/BoardConfig_IPC/overlay/overlay-luckfox-pico-zero-4g/etc/init.d/S99_4g_host
+
+          ./build.sh
+
           KERNEL_CONFIG="sysdrv/source/objs_kernel/.config"
           for option in \
             CONFIG_USB=y \
@@ -48,11 +61,22 @@ jobs:
               exit 1
             }
           done
+
           test -s sysdrv/source/objs_kernel/arch/arm/boot/dts/rv1106g-luckfox-pico-zero.dtb
           test -s output/image/boot.img
+          test -s output/image/oem.img
+          test -s output/image/rootfs.img
+          test -s output/image/update.img
+          test -d output/out/sysdrv_out/kernel_drv_ko
+          find output/out/sysdrv_out/kernel_drv_ko -type f -name '*.ko' -print -quit | grep -q . || {
+            echo "No kernel modules were staged for the OEM image"
+            exit 1
+          }
 
-      - name: Upload host-mode boot image
+      - name: Upload full firmware image
         uses: actions/upload-artifact@v4
         with:
-          name: luckfox-pico-zero-host-4g-boot
-          path: output/image/boot.img
+          name: luckfox-pico-zero-4g-update
+          path: output/image/update.img
+          if-no-files-found: error
+          retention-days: 7

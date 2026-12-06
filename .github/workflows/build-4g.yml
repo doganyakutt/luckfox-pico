@@ -32,10 +32,20 @@ jobs:
       - name: Build and verify full firmware
         run: |
           DTS="sysdrv/source/kernel/arch/arm/boot/dts/rv1106g-luckfox-pico-zero.dts"
+          BOARD_CONFIG="project/cfg/BoardConfig_IPC/BoardConfig-EMMC-Buildroot-RV1106_Luckfox_Pico_Zero-IPC.mk"
+          WIFI_INIT="project/cfg/BoardConfig_IPC/overlay/overlay-luckfox-pico-zero-4g/etc/init.d/S99wlan0"
+          WIFI_OVERLAY="project/cfg/BoardConfig_IPC/overlay/overlay-luckfox-pico-zero-4g/etc/init.d"
           grep -Fq 'dr_mode = "otg";' "$DTS"
+          grep -Fq 'luckfox_rv1106-wwan-ndis-ppp.config' "$BOARD_CONFIG"
           test -s project/cfg/BoardConfig_IPC/overlay/overlay-luckfox-pico-zero-4g/etc/wpa_supplicant.conf
-          test -x project/cfg/BoardConfig_IPC/overlay/overlay-luckfox-pico-zero-4g/etc/init.d/S98_wifi_ip
-          test -x project/cfg/BoardConfig_IPC/overlay/overlay-luckfox-pico-zero-4g/etc/init.d/S99_4g_host
+          test ! -e "$WIFI_OVERLAY/S98_wifi_ip"
+          test ! -e "$WIFI_OVERLAY/S99_4g_host"
+          test -x "$WIFI_INIT"
+          grep -Fq 'echo 123 > /sys/class/gpio/export' "$WIFI_INIT"
+          grep -Fq 'echo out > /sys/class/gpio/gpio123/direction' "$WIFI_INIT"
+          grep -Fq 'echo 1 > /sys/class/gpio/gpio123/value' "$WIFI_INIT"
+          grep -Fq 'wpa_supplicant -B -i wlan0 -c /etc/wpa_supplicant.conf' "$WIFI_INIT"
+          grep -Fq 'udhcpc -i wlan0' "$WIFI_INIT"
 
           ./build.sh
 

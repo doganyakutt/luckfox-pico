@@ -10,11 +10,6 @@ check_hciconfig() {
 			else
 				echo "hci0 not found or not available."
 			fi
-      if [ -x /etc/init.d/S98_wifi_ip ]; then
-        ifconfig wlan0 up
-      else
-        ifconfig wlan0 up && udhcpc -i wlan0 > /dev/null 2>&1
-      fi
 		else
 			echo "aic8800_fdrv not found."
 		fi

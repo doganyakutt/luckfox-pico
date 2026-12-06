@@ -1,0 +1,18 @@
+#!/bin/sh
+
+case "$1" in
+	start)
+		if [ ! -d /sys/class/gpio/gpio123 ]; then
+			echo 123 > /sys/class/gpio/export || exit 1
+		fi
+		echo out > /sys/class/gpio/gpio123/direction || exit 1
+		echo 1 > /sys/class/gpio/gpio123/value || exit 1
+		wpa_supplicant -B -i wlan0 -c /etc/wpa_supplicant.conf || exit 1
+		udhcpc -i wlan0 || exit 1
+		;;
+	stop)
+		;;
+	*)
+		exit 1
+		;;
+esac

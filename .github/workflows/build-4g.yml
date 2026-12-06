@@ -1,4 +1,5 @@
 name: Build Luckfox Pico Zero 4G Firmware
+run-name: "Build Luckfox Pico Zero 4G Firmware ${{ github.run_number }}"
 
 on:
   workflow_dispatch:
@@ -29,7 +30,7 @@ jobs:
           printf "8\n0\n0\n" | ./build.sh lunch
           ./build.sh info
 
-      - name: Build and verify kernel-only boot image
+      - name: Build and verify kernel, drivers, and boot image
         run: |
           DTS="sysdrv/source/kernel/arch/arm/boot/dts/rv1106g-luckfox-pico-zero.dts"
           BOARD_CONFIG="project/cfg/BoardConfig_IPC/BoardConfig-EMMC-Buildroot-RV1106_Luckfox_Pico_Zero-IPC.mk"
@@ -58,7 +59,7 @@ jobs:
           grep -Fq 'wpa_supplicant -B -i wlan0 -c /etc/wpa_supplicant.conf' "$WIFI_INIT"
           grep -Fq 'udhcpc -i wlan0' "$WIFI_INIT"
 
-          ./build.sh kernel
+          ./build.sh driver
 
           KERNEL_CONFIG="sysdrv/source/objs_kernel/.config"
           for option in \
@@ -108,10 +109,46 @@ jobs:
           grep -Fqx '# CONFIG_LOCALVERSION_AUTO is not set' "$KERNEL_CONFIG"
           echo "Kernel release: $KERNEL_RELEASE; LOCALVERSION unchanged from defconfig"
 
-      - name: Upload kernel boot image
+          MODULE_DIR="sysdrv/out/kernel_drv_ko"
+          AIC_MODULE="$MODULE_DIR/aic8800_fdrv.ko"
+          AIC_BSP_MODULE="$MODULE_DIR/aic8800_bsp.ko"
+          test -s "$AIC_MODULE" || {
+            echo "Missing freshly built AIC8800 driver: $AIC_MODULE"
+            exit 1
+          }
+          test -s "$AIC_BSP_MODULE" || {
+            echo "Missing freshly built AIC8800 BSP module: $AIC_BSP_MODULE"
+            exit 1
+          }
+          KERNEL_MODULE="$(find "$KERNEL_OUT" -type f -name '*.ko' -print -quit)"
+          test -n "$KERNEL_MODULE" || {
+            echo "No in-tree kernel module was built for vermagic comparison"
+            exit 1
+          }
+          KERNEL_VERMAGIC="$(modinfo -F vermagic "$KERNEL_MODULE")"
+          AIC_VERMAGIC="$(modinfo -F vermagic "$AIC_MODULE")"
+          test -n "$KERNEL_VERMAGIC" && test -n "$AIC_VERMAGIC"
+          if [ "$AIC_VERMAGIC" != "$KERNEL_VERMAGIC" ]; then
+            echo "AIC8800 vermagic '$AIC_VERMAGIC' differs from kernel module vermagic '$KERNEL_VERMAGIC'"
+            exit 1
+          fi
+          MODULE_COUNT="$(find "$MODULE_DIR" -type f -name '*.ko' | wc -l)"
+          test "$MODULE_COUNT" -gt 0 || {
+            echo "No driver modules found in $MODULE_DIR"
+            exit 1
+          }
+          mkdir -p output/image
+          tar -czf output/image/ko-modules.tar.gz -C "$MODULE_DIR" .
+          tar -tzf output/image/ko-modules.tar.gz | grep -Fq './aic8800_fdrv.ko'
+          echo "AIC8800 vermagic matches kernel: $AIC_VERMAGIC"
+          echo "Packaged $MODULE_COUNT driver modules"
+
+      - name: Upload boot image and matching driver modules
         uses: actions/upload-artifact@v4
         with:
-          name: luckfox-pico-zero-4g-boot
-          path: output/image/boot.img
+          name: luckfox-pico-zero-4g-boot-and-modules
+          path: |
+            output/image/boot.img
+            output/image/ko-modules.tar.gz
           if-no-files-found: error
           retention-days: 7

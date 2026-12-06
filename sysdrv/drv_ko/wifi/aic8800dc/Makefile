@@ -58,7 +58,7 @@ CROSS_COMPILE =
 endif
 all: modules
 modules:
-	make -C $(KDIR) M=$(shell pwd) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) modules
+	make -C $(KDIR) O=$(WIFI_BUILD_KERNEL_OBJ_DIR) M=$(shell pwd) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) modules
 	$(CROSS_COMPILE)strip --strip-debug $(shell pwd)/*/*.ko
 	cp $(shell pwd)/aic8800_fdrv/aic8800_fdrv.ko $(M_OUT_DIR)
 	cp $(shell pwd)/aic8800_btlpm/aic8800_btlpm.ko $(M_OUT_DIR)

@@ -101,7 +101,7 @@ jobs:
           DTB="sysdrv/source/objs_kernel/arch/arm/boot/dts/rv1106g-luckfox-pico-zero.dtb"
           test -s "$DTB"
           test "$(fdtget -t s "$DTB" /usbdrd/usb@ffb00000 dr_mode)" = "host"
-          test -s output/image/update.img
+          test -s output/image/boot.img
             output/image/boot.img
 
           KERNEL_SRC="$GITHUB_WORKSPACE/sysdrv/source/kernel"

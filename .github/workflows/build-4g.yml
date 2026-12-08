@@ -38,9 +38,22 @@ jobs:
           WWAN_FRAGMENT="sysdrv/source/kernel/arch/arm/configs/luckfox_rv1106-wwan-ndis-ppp.config"
           USB_HOST_FRAGMENT="sysdrv/source/kernel/arch/arm/configs/luckfox_rv1106_usb_host_4g.config"
           WIFI_INIT="project/cfg/BoardConfig_IPC/overlay/overlay-luckfox-pico-zero-4g/etc/init.d/S99wlan0"
+          MODEM_INIT="project/cfg/BoardConfig_IPC/overlay/overlay-luckfox-pico-zero-4g/etc/init.d/S99_4g_host"
           WIFI_OVERLAY="project/cfg/BoardConfig_IPC/overlay/overlay-luckfox-pico-zero-4g/etc/init.d"
+          SIM7600_OVERLAY="project/cfg/BoardConfig_IPC/overlay/overlay-luckfox-buildroot-sim7600g"
+          PPP_OVERLAY="project/cfg/BoardConfig_IPC/overlay/overlay-luckfox-ppp"
+          LUCKFOX_CONFIG="project/cfg/BoardConfig_IPC/overlay/overlay-luckfox-config/usr/bin/luckfox-config"
+          chmod +x "$MODEM_INIT"
           grep -Fq 'luckfox_rv1106-wwan-ndis-ppp.config' "$BOARD_CONFIG"
           grep -Fq 'luckfox_rv1106_usb_host_4g.config' "$BOARD_CONFIG"
+          grep -Fq 'overlay-luckfox-ppp' "$BOARD_CONFIG"
+          grep -Fq 'overlay-luckfox-buildroot-sim7600g' "$BOARD_CONFIG"
+          test -x "$SIM7600_OVERLAY/usr/bin/simcom-cm"
+          test -s "$PPP_OVERLAY/etc/ppp/peers/simcom-pppd"
+          test -s "$PPP_OVERLAY/etc/ppp/peers/simcom-connect-chat"
+          test -s "$PPP_OVERLAY/etc/ppp/peers/simcom-disconnect-chat"
+          grep -Fq 'AT+CUSBPIDSWITCH=9011,1,1' "$LUCKFOX_CONFIG"
+          grep -Fq 'udhcpc -i usb0' "$LUCKFOX_CONFIG"
           grep -Fq 'CONFIG_USB_SERIAL_OPTION=y' "$WWAN_FRAGMENT"
           grep -Fq 'CONFIG_USB_NET_RNDIS_HOST=y' "$WWAN_FRAGMENT"
           grep -Fq 'CONFIG_USB_NET_CDCETHER=y' "$USB_HOST_FRAGMENT"
@@ -48,11 +61,14 @@ jobs:
             echo "4G fragments must not override the kernel local version"
             exit 1
           fi
-          grep -Fq 'dr_mode = "otg";' "$DTS"
+          grep -Fq 'dr_mode = "host";' "$DTS"
           test -s project/cfg/BoardConfig_IPC/overlay/overlay-luckfox-pico-zero-4g/etc/wpa_supplicant.conf
           test ! -e "$WIFI_OVERLAY/S98_wifi_ip"
-          test ! -e "$WIFI_OVERLAY/S99_4g_host"
           test -x "$WIFI_INIT"
+          test -x "$MODEM_INIT"
+          grep -Fq 'APN="internet"' "$MODEM_INIT"
+          grep -Fq 'AT+CUSBPIDSWITCH=9011,1,1' "$MODEM_INIT"
+          grep -Fq 'USB controller is not configured for host mode' "$MODEM_INIT"
           grep -Fq 'echo 123 > /sys/class/gpio/export' "$WIFI_INIT"
           grep -Fq 'echo out > /sys/class/gpio/gpio123/direction' "$WIFI_INIT"
           grep -Fq 'echo 1 > /sys/class/gpio/gpio123/value' "$WIFI_INIT"
@@ -86,7 +102,7 @@ jobs:
 
           DTB="sysdrv/source/objs_kernel/arch/arm/boot/dts/rv1106g-luckfox-pico-zero.dtb"
           test -s "$DTB"
-          test "$(fdtget -t s "$DTB" /usbdrd/usb@ffb00000 dr_mode)" = "otg"
+          test "$(fdtget -t s "$DTB" /usbdrd/usb@ffb00000 dr_mode)" = "host"
           test -s output/image/boot.img
 
           KERNEL_SRC="$GITHUB_WORKSPACE/sysdrv/source/kernel"
@@ -140,15 +156,26 @@ jobs:
           mkdir -p output/image
           tar -czf output/image/ko-modules.tar.gz -C "$MODULE_DIR" .
           tar -tzf output/image/ko-modules.tar.gz | grep -Fq './aic8800_fdrv.ko'
+          MODEM_ROOTFS="output/image/sim7600-userspace"
+          mkdir -p "$MODEM_ROOTFS/usr/bin" "$MODEM_ROOTFS/etc/ppp/peers"
+          install -m 0755 "$SIM7600_OVERLAY/usr/bin/simcom-cm" "$MODEM_ROOTFS/usr/bin/simcom-cm"
+          install -m 0644 "$PPP_OVERLAY/etc/ppp/peers/simcom-pppd" "$MODEM_ROOTFS/etc/ppp/peers/simcom-pppd"
+          install -m 0644 "$PPP_OVERLAY/etc/ppp/peers/simcom-connect-chat" "$MODEM_ROOTFS/etc/ppp/peers/simcom-connect-chat"
+          install -m 0644 "$PPP_OVERLAY/etc/ppp/peers/simcom-disconnect-chat" "$MODEM_ROOTFS/etc/ppp/peers/simcom-disconnect-chat"
+          install -m 0755 "$MODEM_INIT" "$MODEM_ROOTFS/etc/init.d/S99_4g_host"
+          tar -czf output/image/sim7600-userspace.tar.gz -C "$MODEM_ROOTFS" .
+          tar -tzf output/image/sim7600-userspace.tar.gz | grep -Fq './usr/bin/simcom-cm'
+          tar -tzf output/image/sim7600-userspace.tar.gz | grep -Fq './etc/init.d/S99_4g_host'
           echo "AIC8800 vermagic matches kernel: $AIC_VERMAGIC"
-          echo "Packaged $MODULE_COUNT driver modules"
+          echo "Packaged $MODULE_COUNT driver modules and SIM7600 user-space support"
 
-      - name: Upload boot image and matching driver modules
+      - name: Upload matching kernel, drivers, and SIM7600 support
         uses: actions/upload-artifact@v4
         with:
-          name: luckfox-pico-zero-4g-boot-and-modules
+          name: luckfox-pico-zero-4g-system-${{ github.run_number }}
           path: |
             output/image/boot.img
             output/image/ko-modules.tar.gz
+            output/image/sim7600-userspace.tar.gz
           if-no-files-found: error
           retention-days: 7

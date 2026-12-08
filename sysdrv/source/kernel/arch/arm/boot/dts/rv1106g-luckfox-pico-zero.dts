@@ -127,8 +127,10 @@
 
 /**********USB**********/
 &usbdrd_dwc3 {
-	status = "okay";
-	dr_mode = "otg";
+        status = "okay";
+        dr_mode = "host";
+        /delete-property/ extcon;
+        snps,dis_u2_susphy_quirk;
 };
 
 /**********RTC**********/

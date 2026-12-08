@@ -1,0 +1,131 @@
+#!/bin/sh
+
+APN="internet"
+LOG_FILE="/tmp/sim7600-host.log"
+
+log() {
+        echo "SIM7600: $*" >> "$LOG_FILE"
+}
+
+tune_usb2_phy() {
+        if command -v io >/dev/null 2>&1; then
+                io -4 0xff3e011c 0x000000b0 2>/dev/null || true
+                io -4 0xff3e0124 0x00000014 2>/dev/null || true
+                log "Applied RV1106 USB2 PHY host drive tuning"
+        fi
+}
+
+wait_for_modem() {
+        tries=0
+        while [ "$tries" -lt 60 ]; do
+                devices="$(lsusb 2>/dev/null)"
+                if printf '%s\n' "$devices" | grep -Fq "1e0e:9001"; then
+                        MODEM_ID="1e0e:9001"
+                        return 0
+                fi
+                if printf '%s\n' "$devices" | grep -Fq "1e0e:9011"; then
+                        MODEM_ID="1e0e:9011"
+                        return 0
+                fi
+                sleep 1
+                tries=$((tries + 1))
+        done
+        return 1
+}
+
+wait_for_usb_id() {
+        expected_id="$1"
+        tries=0
+        while [ "$tries" -lt "$2" ]; do
+                if lsusb 2>/dev/null | grep -Fq "$expected_id"; then
+                        return 0
+                fi
+                sleep 1
+                tries=$((tries + 1))
+        done
+        return 1
+}
+
+wait_for_path() {
+        path="$1"
+        tries=0
+        while [ "$tries" -lt "$2" ]; do
+                [ -e "$path" ] && return 0
+                sleep 1
+                tries=$((tries + 1))
+        done
+        return 1
+}
+
+set_apn() {
+        if ! wait_for_path /dev/ttyUSB2 30; then
+                log "ERROR: /dev/ttyUSB2 was not created; cannot configure APN"
+                return 1
+        fi
+        stty -F /dev/ttyUSB2 115200 raw -echo 2>/dev/null || true
+        printf 'AT+CGDCONT=1,"IPV4V6","%s"\r\n' "$APN" > /dev/ttyUSB2
+        sleep 1
+        printf 'AT+CGDCONT=6,"IPV4V6","%s"\r\n' "$APN" > /dev/ttyUSB2
+        sleep 1
+        printf 'AT+CGAUTH=1,0\r\n' > /dev/ttyUSB2
+        sleep 1
+        printf 'AT+CGAUTH=6,0\r\n' > /dev/ttyUSB2
+        sleep 1
+}
+
+start_modem() {
+        sleep 8
+        tune_usb2_phy
+        sleep 4
+
+        if [ "$(tr -d '\000' < /proc/device-tree/usbdrd/usb@ffb00000/dr_mode)" != "host" ]; then
+                log "ERROR: USB controller is not configured for host mode"
+                return 1
+        fi
+
+        if ! wait_for_modem; then
+                log "ERROR: SIM7600 USB ID was not detected"
+                return 1
+        fi
+
+        if [ "$MODEM_ID" = "1e0e:9001" ]; then
+                if ! set_apn; then
+                        return 1
+                fi
+                log "Switching SIM7600 to NDIS/RNDIS mode"
+                printf 'AT+CUSBPIDSWITCH=9011,1,1\r\n' > /dev/ttyUSB2
+                if ! wait_for_usb_id "1e0e:9011" 60; then
+                        log "ERROR: SIM7600 did not re-enumerate in NDIS mode"
+                        return 1
+                fi
+        fi
+
+        if ! set_apn; then
+                return 1
+        fi
+        if ! wait_for_path /sys/class/net/usb0 30; then
+                log "ERROR: SIM7600 NDIS network interface usb0 was not created"
+                return 1
+        fi
+
+        ifconfig usb0 up || {
+                log "ERROR: could not bring usb0 up"
+                return 1
+        }
+        if ! ps | grep -v grep | grep -Fq "udhcpc -i usb0"; then
+                udhcpc -i usb0 >> /tmp/sim7600-udhcpc.log 2>&1 &
+        fi
+        log "NDIS ready on usb0; DHCP client started"
+}
+
+case "$1" in
+        start)
+                : > "$LOG_FILE"
+                start_modem &
+                ;;
+        stop)
+                ;;
+        *)
+                exit 1
+                ;;
+esac

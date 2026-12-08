@@ -74,9 +74,7 @@ jobs:
           grep -Fq 'echo 1 > /sys/class/gpio/gpio123/value' "$WIFI_INIT"
           grep -Fq 'wpa_supplicant -B -i wlan0 -c /etc/wpa_supplicant.conf' "$WIFI_INIT"
           grep -Fq 'udhcpc -i wlan0' "$WIFI_INIT"
-
-          ./build.sh
-
+          ./build.sh driver
           KERNEL_CONFIG="sysdrv/source/objs_kernel/.config"
           for option in \
             CONFIG_USB=y \
@@ -173,9 +171,8 @@ jobs:
       - name: Upload matching kernel, drivers, and SIM7600 support
         uses: actions/upload-artifact@v4
         with:
-          name: luckfox-pico-zero-4g-full-${{ github.run_number }}
+          name: luckfox-pico-zero-4g-system-${{ github.run_number }}
           path: |
-            output/image/update.img
             output/image/boot.img
             output/image/ko-modules.tar.gz
             output/image/sim7600-userspace.tar.gz

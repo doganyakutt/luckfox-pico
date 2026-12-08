@@ -74,7 +74,9 @@ jobs:
           grep -Fq 'echo 1 > /sys/class/gpio/gpio123/value' "$WIFI_INIT"
           grep -Fq 'wpa_supplicant -B -i wlan0 -c /etc/wpa_supplicant.conf' "$WIFI_INIT"
           grep -Fq 'udhcpc -i wlan0' "$WIFI_INIT"
+
           ./build.sh driver
+
           KERNEL_CONFIG="sysdrv/source/objs_kernel/.config"
           for option in \
             CONFIG_USB=y \
@@ -102,7 +104,6 @@ jobs:
           test -s "$DTB"
           test "$(fdtget -t s "$DTB" /usbdrd/usb@ffb00000 dr_mode)" = "host"
           test -s output/image/boot.img
-            output/image/boot.img
 
           KERNEL_SRC="$GITHUB_WORKSPACE/sysdrv/source/kernel"
           KERNEL_OUT="$GITHUB_WORKSPACE/sysdrv/source/objs_kernel"
